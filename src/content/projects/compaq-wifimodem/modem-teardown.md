@@ -48,9 +48,9 @@ Went looking for a datasheet, schematic, or technical reference. Searched the sp
 
 **Nothing between the connector and the ASIC.** No buffers, no transceivers. So wiring a 16550 straight to the slot is no worse than what Compaq did.
 
-**No jumpers. No DIP switches.** The card cannot be picking its own COM port by hand. Either the system decodes the address and hands the card a chip select, or the ASIC gets configured in software. I am hoping for the first. It would mean I need no address decoder at all.
+**No jumpers. No DIP switches.** The card cannot be picking its own COM port by hand. Either the system decodes the address and hands the card a chip select, or the ASIC gets configured in software. I was hoping for the first. It is the first. See the tracing results below.
 
-**No 1.8432 MHz crystal.** Just 16 and 40.55. That fits either story: the ASIC takes the UART clock from slot pin 21, or it does not need one because it is not a real UART. Doesn't settle anything. But the 486c's system I/O board does have a 1.8432 MHz oscillator on it, so the clock is probably on the slot.
+**No 1.8432 MHz crystal.** Just 16 and 40.55. That fits either story: the ASIC takes the UART clock from slot pin 21, or it does not need one because it is not a real UART. Doesn't settle anything on its own, but the 486c's system I/O board does have a 1.8432 MHz oscillator on it, and tracing settled it: pin 21 goes to the ASIC.
 
 **Three 68uF tantalums on the 5V rail.** A whole controller CPU plus a DSP ran off the slot's 5V. Good sign for an ESP32, with enough bulk capacitance.
 
@@ -80,13 +80,25 @@ Seen from the top side, the odd pins are the row farther from the board edge.
 
 Those two numbers are the whole footprint. See the [breakout board](/projects/compaq-wifimodem/breakout/).
 
-## Still to do on this board
+## Tracing the connector to the ASIC
 
-The connector pads are exposed now. A multimeter between those pads and the ASIC pins should tell me:
+The connector pads are exposed now and the bus ASIC, U501, sits right behind them. Multimeter in continuity mode, connector pad to ASIC pin. Done 2026-11-11.
 
-- Pads 1, 26, 27 are ground and 15, 16 are joined. Confirms the numbering matches the manual.
-- Whether pad 10 (Select) reaches the ASIC, and whether A3 through A9 (pads 37 to 43) do. That decides if I need a decoder chip.
-- Where pads 21, 49, and 14 go.
-- Whether J1 and J4 are wired pin for pin. If so, J1 is a free set of test points.
+Pins 18, 19, and 20 were the control. Those are A0 through A2 and they have to reach the ASIC. They beeped. So the pin numbering is right and the method works.
 
-Not done yet.
+One trap. Desoldering J4 left solder bridges on its pads. Pins 49 and 50 beeped together at J4 but not at J1, which I never touched. Solder bridges can make a false beep, so I rechecked every "connected" result that mattered at J1.
+
+| Slot pin | Result | Means |
+|----------|--------|-------|
+| 10 (SLOT CS-) | Reaches U501, one pin | The modem uses the system's chip select |
+| 18, 19, 20 (A0-A2) | Reach U501 | Register select, as expected |
+| 37-43 (A3-A9) | No connection to U501 | The modem cannot decode its own address. The system does it. No decoder needed |
+| 21 (COMMCLK) | Reaches U501 | The modem took its UART clock from the slot |
+| 49 (SLOT IOEN-) | Nothing. Open circuit to ground and to +5V as well, checked at J1 | The modem leaves IOEN- unconnected. So the 486c does not need it for a COM device |
+| 14 (BUSRDY-) | No continuity to U501 | The modem never asked for wait states. It ran at the slot's normal bus timing |
+
+With that table I could drop three parts from my design before I powered anything: the address decoder, probably the oscillator, and a buffer driving IOEN-.
+
+All of it has since held up on the running machine. A 16550 wired the same way, select from pin 10, clock from pin 21, pins 49 and 14 left open, [works as COM1](/projects/compaq-wifimodem/bring-up/).
+
+Not checked: whether J1 and J4 are wired pin for pin across all 50. The pins I rechecked at J1 agreed.

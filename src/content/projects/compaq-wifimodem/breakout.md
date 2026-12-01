@@ -10,13 +10,16 @@ The slot connector is 1.27mm pitch and keyed. I have exactly one mating connecto
 
 ![The hand-wiring attempt on a 1.27mm proto board](../../../assets/images/compaq-wifimodem/02-prototype-board.jpg)
 
-So it gets its own board. Designed, checked, and on order from OSH Park. Waiting on it.
+So it gets its own board. I designed and checked it, then ordered it from OSH Park. The boards are here, the connector is on one, and it has been in the machine. It works. [The UART test ran through it](/projects/compaq-wifimodem/bring-up/).
+
+![The real board, connector soldered on, jumper wires on the header](../../../assets/images/compaq-wifimodem/09-breakout-assembled.jpg)
+![Standing in the slot on the system I/O board](../../../assets/images/compaq-wifimodem/12-breakout-in-slot.jpg)
 
 ## What it is
 
-- 69.7 x 31.9mm, four layers, no vias. Three boards on order.
+- 69.7 x 31.9mm, four layers, no vias. Rev B on the silkscreen.
 - Original Compaq receptacle on the bottom edge. 2x25 through-hole on a 1.27mm square grid, nearest row 2.55mm from the edge, body on the bottom side. Same as it sat on the modem.
-- 2x25 0.1" header along the top. Every pin labeled with its number and signal name. Header pin N is slot pin N.
+- 2x25 0.1" header footprint along the top. Every pin labeled with its number and signal name. Header pin N is slot pin N. I fitted a 2x20 header, pins 1 to 40. That covers everything the UART needs. 41 to 50 are bare holes for now.
 - Stands upright on the slot header, like the modem did.
 
 ## Why off-the-shelf didn't work
@@ -53,18 +56,31 @@ Some of the even-pin traces are long. Pin 28 goes 103mm to cover about 25mm in a
 - Read the board file back and confirmed every slot pin shares a net with the same-numbered header pin. 50 separate nets.
 - Printed the copper at 1:1 and laid it over the modem's empty connector holes. Every hole lines up, pin 1 on pin 1. That is the check against a mirrored board, which is the one mistake that would be fatal with a single connector.
 
+## In the machine
+
+It seats on the slot header and stands upright, same as the modem did. With the board in and nothing else connected, a multimeter says:
+
+- Pins 1, 26, and 27 are ground.
+- Pins 15 and 16 are joined and carry 5V.
+
+So the footprint is not mirrored and the pin numbers on the silkscreen are the slot's pin numbers. Good!
+
+Then a 16550 on a breadboard ran through it as COM1. Data, address, select, strobes, interrupt, reset, clock. All of those go through this board.
+
 ## Things I am watching
 
 - **Inner layers.** Twelve of the even-pin traces run on the two inner layers, where I can't see them. Every board gets a continuity check from each header pin to its slot pad before the connector goes on.
 - **No mounting hole.** The connector is the only thing holding the board. Support it when pushing jumper wires on.
-- **Signal names on the silkscreen are not verified yet.** They come from the LTE Lite guide. The back of the board says to check ground and +5V before trusting them.
+- **Signal names on the silkscreen.** They come from the LTE Lite guide. Ground, +5V, and every signal the UART uses are now confirmed on the 486c. The DMA lines, IRQB, and the 16-bit signals are not.
 - **Outline.** It is meant to stay inside the space the modem occupied. I estimated the modem's extents from photos. Need to hold the board against the real thing.
 
 ## Why it stays a plain breakout
 
 Thought about putting the 16550 and everything else on this board. Decided not to.
 
-There is one connector. Whatever board it gets soldered to is the board I am stuck with. The circuit still has open questions: whether I need an address decoder, how IOEN has to be driven, whether the clock is on pin 21. Answering those needs this breakout first. If I guess, and guess wrong, I am desoldering 50 fine-pitch pins again.
+There is one connector. Whatever board it gets soldered to is the board I am stuck with. When I designed this the circuit still had open questions: whether I needed an address decoder, how IOEN had to be driven, whether the clock was on pin 21. Answering those needed this breakout first. Guess wrong on a combined board and I am desoldering 50 fine-pitch pins again.
+
+Good call, as it turned out. The answers were no decoder, IOEN not driven at all, and yes there is a clock. Three parts I might have designed in and not needed.
 
 So this is the permanent connector carrier. The electronics go on a second board that plugs onto the header. If that one needs a respin, the connector never moves.
 

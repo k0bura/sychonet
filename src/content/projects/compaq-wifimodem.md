@@ -5,28 +5,30 @@ date: 2025-02-16
 ---
 
 ![Enhanced Options Slot on the Compaq system I/O board](../../assets/images/compaq-wifimodem/01-options-slot.jpg)
-![Breakout board for the options slot, rendered from the KiCad file](../../assets/images/compaq-wifimodem/07-breakout-render.png)
+![16C550 on a breadboard, wired to the options slot through the breakout board](../../assets/images/compaq-wifimodem/13-breadboard-in-machine.jpg)
 
 A Hayes-compatible WiFi modem card for the Compaq Portable 486c's 50-pin Enhanced Options Slot. AT commands in, TCP connections out. No PCMCIA slot required, no external serial cable. Just a custom card that slides in from the rear and gives this luggable a modern internal modem over WiFi. Useful for none other than original DOS terminal software dialing into BBSes.
 
 ## Status
 
-Still Phase 0, but with a lot more known. The architecture is settled, the slot is documented properly, and the breakout board is on order from OSH Park.
+Phase 0 is done! A 16C550 on a breadboard, wired to the options slot through the breakout, is COM1 on the 486c. Registers, reset, clock, interrupts. A terminal program echoes what I type through a loopback wire. No ESP32 on it yet and no firmware written.
 
 Where things stand:
 
-- Slot pinout cross-checked against a second Compaq document. Every pin now has a direction and a function.
-- Architecture settled. A real 16C550 UART goes on the bus. The ESP32 sits behind it on the serial side and never touches the bus.
-- Original Compaq modem torn down and photographed. It is built the same way, which is reassuring.
-- Mating connector desoldered from that modem. It is keyed, so nothing off the shelf fits the slot.
-- Custom breakout board designed around that one connector. Passes design rule check. Paper print checked against the modem's holes and it lines up.
-- Breakout board ordered from OSH Park, four layers. Waiting on it.
-- No firmware yet. Nothing has driven the bus yet.
+- Breakout boards came back from OSH Park. The one original connector is soldered to one of them and it seats in the slot.
+- Traced the original modem with a multimeter. It uses the system's chip select, takes its UART clock from the slot, and leaves IOEN- and BUSRDY- unconnected. So my card does the same.
+- Multimeter on the machine. Grounds and +5V where the pinout says. Reset idles low. A clock is running on pin 21.
+- The slot does nothing until a board is added to it in the EISA Configuration Utility. Once added, the card is COM1. 3F8, IRQ4. The built-in serial port holds COM2.
+- DEBUG reads and writes the UART's registers. BIOS lists the port. Telemate echoes through the loopback, which means interrupts work.
+- Needed on the card: one 16C550 and one 74HCT125, with no address decoder, oscillator or reset inverter. I bought parts for all three just in case.
+- Next is Phase 1. ESP32 on the serial side.
 
 Progress in detail:
 
+- **[UART on the bus](/projects/compaq-wifimodem/bring-up/)**: the Phase 0 bring-up, the configuration utility, the DEBUG results, and the one missing wire
 - **[Options slot reference](/projects/compaq-wifimodem/options-slot/)**: what every signal does, which direction it goes, and where that information came from
 - **[Pinout and wiring](/projects/compaq-wifimodem/pinout/)**: all 50 pins and how the 16C550 and ESP32 hook up
+- **[Breadboard wiring diagram](/docs/compaq-wifimodem/breadboard-wiring.html)**: every wire, pin by pin, for Phase 0b and Phase 1. Opens as its own page
 - **[Original modem teardown](/projects/compaq-wifimodem/modem-teardown/)**: what Compaq put on their own card and what it says about the slot
 - **[Breakout board](/projects/compaq-wifimodem/breakout/)**: getting 50 signals out of a 1.27mm connector without a single via
 
@@ -38,7 +40,7 @@ The Compaq LTE Lite technical guide documents the same 50-pin slot, pin for pin,
 
 The scan of the 486c manual also has mangled names. Q reads as 0, D reads as O. "SLOT-IR08" is really SLOT-IRQB. "XA08" on pin 18 is address bit 0.
 
-One caveat I am carrying forward. All of this assumes the 486c slot and the LTE Lite slot are the same interface. The pin numbers match signal for signal, so I think that is safe. But it is an inference until I confirm it on the actual machine.
+That rested on an assumption: the 486c slot and the LTE Lite slot are the same interface. The pin numbers match signal for signal, so it looked safe. Now it is partly confirmed. Every signal the UART uses behaves on the 486c the way the LTE Lite guide says. Data, A0 through A2, select, the strobes, the interrupt, reset, the clock, power. The DMA lines, the second interrupt, and the 16-bit signals are still unverified. I am not using them.
 
 ## Architecture
 
@@ -54,10 +56,10 @@ Why this way:
 
 - **No bus timing risk.** An ISA read strobe is around 500ns. The 16C550 was built for that. An ESP32 polling GPIO would be marginal.
 - **No level shifters on the bus.** The 16C550 runs at 5V and connects straight to the slot.
-- **8 GPIOs on the ESP32.** Serial, flow control, a few modem control lines.
+- **8 GPIOs on the ESP32 for the UART side.** Serial, flow control, a few modem control lines. Two more for a status display.
 - **Real UART behavior for free.** DLAB, loopback, interrupt priorities, FIFO. All in silicon, all things DOS software pokes at.
 - **Existing firmware works.** Flash Zimodem and it is a modem.
-- **The first test needs no ESP32 at all.** Just the UART on the bus and `DEBUG`.
+- **The first test needs no ESP32 at all.** Just the UART on the bus and `DEBUG`. [Done, and it worked](/projects/compaq-wifimodem/bring-up/).
 
 One thing needs solving. DOS sets the baud rate inside the UART and the ESP32 can't see that. Fix is the 16550's BAUDOUT pin. It puts out 16 times the baud rate. The ESP32 measures that frequency and sets its own UART to match.
 
@@ -73,42 +75,54 @@ The original modem has two 50-pin connectors on it. One on a short edge, one alo
 
 Tried hand-wiring it on a 1.27mm proto board first. Fifty wires on 1.0mm pads with a quarter millimeter between them. No. But the proto board did tell me something useful: the connector seats in it, so the pins are on a plain 1.27mm square grid. That plus one measurement off the modem (2.55mm from the board edge to the first row of holes) was enough to draw a footprint.
 
-So there is a custom breakout now. Original connector on the bottom edge, 2x25 0.1" header on top, every pin labeled. [Details here](/projects/compaq-wifimodem/breakout/).
+So there is a custom breakout now. Original connector on the bottom edge, 0.1" header on top, every pin labeled. [Details here](/projects/compaq-wifimodem/breakout/).
+
+![The breakout board with the original connector soldered on](../../assets/images/compaq-wifimodem/09-breakout-assembled.jpg)
+![Breakout standing in the slot](../../assets/images/compaq-wifimodem/12-breakout-in-slot.jpg)
 
 Because there is exactly one connector, the breakout is going to be the permanent carrier. The electronics go on a second board that plugs onto its header. If that board needs a respin, the connector stays put.
 
 ## The Plan
 
-### Phase 0a: Look before touching
+### Phase 0a: Look before touching. Done.
 
-Nothing drives the bus in this phase.
+Nothing drove the bus in this phase.
 
-First the modem, with a multimeter. The connector pads are exposed now and the bus ASIC sits right behind them. Which pads reach the ASIC answers a lot:
+First the modem, with a multimeter. Which connector pads reach the bus ASIC:
 
-- Pin 10 (Select) connected and A3 through A9 not. The system does the address decode and I can lean on it.
-- A3 through A9 connected. The card decodes its own address and I need a decoder chip.
-- Pin 21 going anywhere. The UART clock is expected on the slot.
-- Where pins 49 and 14 go.
+- Pin 10 (Select) reaches it. A3 through A9 do not. The modem cannot decode its own address, so the system does it. No decoder chip.
+- Pin 21 reaches it. The modem took its UART clock from the slot.
+- Pin 49 (IOEN-) goes nowhere. Open circuit to everything.
+- Pin 14 (BUSRDY-) does not reach the ASIC. No wait states.
 
-Then the machine, with the breakout and a logic analyzer. Configure COM2 in the EISA utility, run `I 2F8`, `I 2F9`, `O 2F8 55` in `DEBUG`, and watch Select, the strobes, A0 through A2, reset, and pin 21.
+[Full results in the teardown](/projects/compaq-wifimodem/modem-teardown/).
 
-### Phase 0b: UART on the bus, no ESP32
+Then the machine, with the bare breakout and the same multimeter. Grounds, +5V, reset idling low, a clock on pin 21.
 
-16C550 on a breadboard, short wires from the breakout. Loop its serial output back to its input.
+I planned a logic analyzer capture and skipped it. Didn't need it. The card connects exactly the way the original modem did, so a wrong guess would have meant a UART that doesn't answer instead of one that fights the bus.
 
-1. `DEBUG`: `O 2FF 55` then `I 2FF`. Should read back `55`. That is the scratch register.
-2. BIOS lists COM2 at POST.
-3. Terminal program on COM2 echoes what I type. That exercises interrupts.
+### Phase 0b: UART on the bus, no ESP32. Done.
 
-No firmware anywhere. If this works the slot is understood.
+16C550 on a breadboard, jumper wires from the breakout. Serial output looped back to its input.
 
-- Reads `FF`. Check IOEN handling first, then Select and the address wiring.
-- Scratch works but no echo. Clock or the interrupt path.
-- Hang or POST error. Bus contention.
+![Breadboard behind the open 486c](../../assets/images/compaq-wifimodem/14-breadboard-wide.jpg)
+![DEBUG session: a byte sent and received through the loopback](../../assets/images/compaq-wifimodem/20-debug-loopback.jpg)
 
-### Phase 1: ESP32 on the serial side
+1. `DEBUG`: `O 3FF 55` then `I 3FF` reads back `55`. Scratch register. Pass.
+2. `I 3FE` reads `B0`. That is my tie-offs, so it is my card answering instead of the built-in port. Pass.
+3. BIOS lists COM1 and COM2. Pass.
+4. Telemate on COM1 echoes what I type. That exercises interrupts. Pass, after one missing wire.
 
-Pull the loopback, connect the ESP32 through a level shifter. Echo sketch at a fixed baud rate. Then baud tracking off BAUDOUT. Then flash Zimodem for a quick win and to prove the hardware before writing any AT code.
+Two things bit me. I didn't know the slot stays dead until a board is added in the EISA Configuration Utility. And I left off the BAUDOUT- to RCLK wire, so the 16550 transmitted happily and never received anything. [The whole story](/projects/compaq-wifimodem/bring-up/).
+
+### Phase 1: ESP32 on the serial side. Next.
+
+Pull the loopback and the stand-in tie-offs. Connect the ESP32 through a 74LVC245A powered at 3.3V. [Pin assignments are here](/projects/compaq-wifimodem/pinout/).
+
+- Echo sketch at a fixed baud rate, hardware flow control on.
+- Baud tracking off BAUDOUT-. Test at 2400, 19200, 57600, 115200.
+- Run from slot power and watch the 5V rail under WiFi load.
+- Flash Zimodem for a quick win and to prove the hardware before writing any AT code.
 
 ### Phase 2: WiFi bridge
 
@@ -128,30 +142,56 @@ Hayes-compatible for Telix, Procomm, and friends.
 ### Phase 4: Polish
 
 - Final card in the original modem's form factor, plugged onto the breakout
+- Rear plate with the antenna connector and the display jack
 - Telnet negotiation, a phonebook
 - Dial and connect sounds through the system speaker. The slot has a speaker pin. Would be a crime not to.
 
+## Out the back
+
+The case has an opening where the original modem's two phone jacks went. Two holes, two things I want outside the case.
+
+**Antenna.** A PCB antenna inside this machine sits behind a lot of sheet metal. So the final card gets an ESP32-WROOM-32U, the module with a U.FL connector, and a short pigtail to an RP-SMA bulkhead in the opening. Regular 2.4GHz antenna screws on from outside. The dev board I am prototyping with has a PCB antenna only. Fine on the bench.
+
+**Status display.** A small SSD1306 OLED on a cable. SSID, signal strength, IP address, connection state, baud rate. I2C at 100kHz on two more GPIOs, out through a 6-pin RJ12 in the second jack position. Series resistors and ESD diodes on the lines since they leave the case. Firmware has to run fine with nothing plugged in.
+
+The obvious problem with an RJ12 in a phone jack opening is somebody plugging a phone line into it. Ring voltage is about 90V AC. It would kill the card. Label it, or use a connector that can't be mistaken for a phone jack.
+
+I considered USB for the display and dropped it. The ESP32 has no native USB, and the dev board's USB port backfeeds the Compaq's 5V rail.
+
+I have not measured the opening yet. Plate, connector positions, and pigtail length all wait on that.
+
 ## Key Risks
 
-1. **The 486c slot might not match the LTE Lite slot.** Every signal direction rests on this. Phase 0a checks it.
-2. **IOEN behavior.** I know the card drives it. I don't know exactly when the system expects it.
-3. **One connector.** No spares. Every board that carries it has to be right.
-4. **Power.** The LTE Lite guide gives the slot 350mA at 5V. ESP32 WiFi transmit bursts go past that. Bulk capacitance and lower TX power.
-5. **5V into the ESP32.** Every 16550 output goes through a 3.3V-powered buffer first. No exceptions.
-6. **Signal integrity.** Three ground pins and a fine-pitch connector. Keep the bus wiring short.
+1. **Power.** The LTE Lite guide gives the slot 350mA at 5V. ESP32 WiFi transmit bursts go past that. Bulk capacitance and lower TX power.
+2. **5V into the ESP32.** Every 16550 output goes through a 3.3V-powered buffer first. No exceptions.
+3. **One connector.** No spares. It is soldered to the breakout now and that is where it stays.
+4. **Signal integrity.** Three ground pins and a fine-pitch connector. It works on a breadboard with long jumpers at 9600. That says nothing about the final card at 115200.
+5. **Clock level.** XIN wants 3.5V for a high. I estimate the slot's clock reaches about 4.8V, from a multimeter average. It works. I have not scoped it.
+6. **A phone line in the display jack.** See above.
+7. **Rear opening not measured.**
+
+Retired: the slot not matching the LTE Lite guide, and IOEN behavior. Both answered on the machine.
 
 ## Shopping List
 
 - [x] Mating connector (desoldered from the original modem)
-- [ ] Multimeter
-- [ ] Breakout PCB (ordered from OSH Park, not here yet)
-- [ ] Logic analyzer, 8 channels
-- [ ] 16C550 in DIP-40, plus a spare
-- [ ] 74HCT125 (interrupt gate, IOEN buffer)
-- [ ] 74AHC125 at 3.3V (5V to ESP32 level shifting, comes in DIP)
-- [ ] ESP32 dev board
-- [ ] 1.8432 MHz oscillator, only if pin 21 turns out to have no clock
-- [ ] 74HCT688, only if the system does not pre-decode Select
+- [x] Multimeter
+- [x] Breakout PCB (OSH Park, four layers)
+- [x] TL16C550CFN in PLCC-44, plus a spare. The DIP-40 is obsolete
+- [x] PLCC-44 to DIP-40 adapter for breadboarding
+- [x] 74HCT125 (interrupt gate)
+- [x] 74LVC245A, run at 3.3V (5V to ESP32 level shifting)
+- [x] ESP32 dev board. 30-pin ESP-WROOM-32, PCB antenna
+- [x] 470uF bulk cap, 100nF decoupling caps
+- [x] 1.8432 MHz oscillator. Bought in case pin 21 had no clock. Not needed
+- [x] 74HCT688 address decoder. Bought in case the system did not pre-decode Select. Not needed
+- [x] 74HCT04 inverter. Bought in case reset was active low. Not needed
+- [ ] Logic analyzer, 8 channels. Have not needed one yet
+- [ ] ESP32-WROOM-32U module with U.FL connector, for the final card
+- [ ] U.FL to RP-SMA bulkhead pigtail and a 2.4GHz antenna
+- [ ] SSD1306 OLED, 128x64
+- [ ] RJ12 jack and cable, 100 ohm resistors, 4.7K pull-ups, ESD diodes
+- [ ] Plate material for the rear opening
 
 ---
 
@@ -162,6 +202,6 @@ Hayes-compatible for Telix, Procomm, and friends.
 
 ## References
 
-- [Source Repository](https://github.com/k0bura/compaq-wifimodem): Plan, reference docs, photos, and the breakout board files
+- [Source Repository](https://github.com/k0bura/compaq-wifimodem): Plan, reference docs, photos, the breakout board files, and the breadboard wiring diagram
 - [Compaq Portable 486c Restoration](/projects/compaq-486c-restoration/): The machine this card is being built for
 - [Bitsavers Portable 486c photos](https://bitsavers.org/pdf/compaq/Compaq_Portable_486/pictures/): Where I confirmed how the modem sits in the machine

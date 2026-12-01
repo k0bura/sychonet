@@ -23,7 +23,7 @@ Two documents describe the slot.
 - **Portable 486c Reference Guide**, Appendix D. Pin numbers and short names. Nothing else. The scan's OCR also confuses Q with 0 and D with O.
 - **LTE Lite technical guide**, section 6.4. The same 50 pins with direction, polarity, and function, plus the system-side configuration registers.
 
-The pin numbers in the two tables match signal for signal, so I am treating them as the same interface. That is an inference. It has not been verified on a 486c yet. The electrical numbers below (350mA, 2.5us, 20mA) are LTE Lite figures.
+The pin numbers in the two tables match signal for signal, so I am treating them as the same interface. That started as an inference. It is now confirmed on a 486c for every signal a UART uses: D0 through D7, A0 through A2, SLOT CS-, the two strobes, SLOT IRQA, SLOT RST, COMMCLK, power, and ground. A [16C550 wired to those pins works as COM1](/projects/compaq-wifimodem/bring-up/). The DMA signals, SLOT IRQB, I/O16-, the high data byte, WAKEUP-, SLOT ON, and the speaker pin are still LTE Lite claims I have not tested. The electrical numbers below (350mA, 2.5us, 20mA) are LTE Lite figures too.
 
 ## Signal Descriptions
 
@@ -41,13 +41,13 @@ Directions are from the card's point of view. A trailing `-` means active low.
 Ten lines, A0 through A9. Enough to decode any standard ISA I/O port.
 
 ### Control Signals
-- **SLOT CS-** (Pin 10, in): "Select" in the manual. Low when the system's slot logic has decoded a valid I/O address. On the LTE Lite the system generates this for COM1 or COM2. Whether the 486c does the same is still an open question.
+- **SLOT CS-** (Pin 10, in): "Select" in the manual. Low when the system's slot logic has decoded a valid I/O address. On the LTE Lite the system generates this for COM1 or COM2. The 486c does the same, once the slot has been configured. The original modem does not even have the upper address lines connected.
 - **IOW-** (Pin 11, in): I/O write strobe.
 - **IOR-** (Pin 12, in): I/O read strobe.
-- **BUSRDY-** (Pin 14, out): Pull low to stretch the bus cycle. Open collector, has to sink 20mA, no longer than 2.5us.
-- **SLOT RST** (Pin 17, in): Reset. Also pulsed for 10ms when SLOT ON toggles.
+- **BUSRDY-** (Pin 14, out): Pull low to stretch the bus cycle. Open collector, has to sink 20mA, no longer than 2.5us. The original modem leaves it unconnected. A 16550 is fine without it.
+- **SLOT RST** (Pin 17, in): Reset, active high. Idles at 0.16V on the 486c. Wires straight to a 16550's MR pin. Also pulsed for 10ms when SLOT ON toggles, per the LTE Lite guide.
 - **I/O16-** (Pin 47, out): Card pulls low to say it does 16-bit transfers. Open collector.
-- **SLOT IOEN-** (Pin 49, out): Card pulls low to say it has a valid I/O address decode.
+- **SLOT IOEN-** (Pin 49, out): Card pulls low to say it has a valid I/O address decode. The original modem leaves this pin completely unconnected, and a COM port on the 486c works with it open.
 
 ### Interrupts
 - **SLOT IRQA** (Pin 13, out): The main interrupt. System maps it to IRQ3 or IRQ4.
@@ -67,7 +67,7 @@ Ten lines, A0 through A9. Enough to decode any standard ISA I/O port.
 No 12V, no negative rails.
 
 ### Miscellaneous
-- **COMMCLK** (Pin 21, in): "Mclock" in the manual. 1.8432 MHz, 50% duty. The standard UART clock, supplied by the system. Stops in standby. The 486c system I/O board has a 1.8432 MHz oscillator on it, so this is probably live on the 486c too.
+- **COMMCLK** (Pin 21, in): "Mclock" in the manual. 1.8432 MHz, 50% duty. The standard UART clock, supplied by the system. Stops in standby. Live on the 486c. Reads 2.4V average on a multimeter, so roughly a 0 to 4.8V swing. Drives a 16550's XIN directly.
 - **Reserved** (Pin 22): Not used.
 - **WAKEUP-** (Pin 23, out): "Reserve 2" in the 486c manual. On the LTE Lite, low brings the system out of standby. Leaving it unconnected.
 - **SLOT ON** (Pin 24, in): System tells the card to power down or sleep.
@@ -88,18 +88,26 @@ On the LTE Lite the slot's address decode and interrupt routing are set through 
 | Option Slot Address Decode | 2C65h | Programmable base address |
 | Miscellaneous Options | 3465h | Bit 2 is SLOT ON |
 
-No idea yet whether the 486c has the same registers. Its manual only talks about assigning COM1 or COM2 through the EISA Configuration Utility.
+No idea yet whether the 486c has the same registers. Its manual only talks about assigning COM1 or COM2 through the EISA Configuration Utility, and that is how I did it.
 
 ## Configuration on the 486c
 
-Options installed in the slot are configured using the **COMPAQ EISA Configuration Utility**:
+The slot is dead until a board is added to it in the **COMPAQ EISA Configuration Utility**. Before that, the system does not select the card at all. This is what worked:
 
-- **Method 1 (Manual):** If no .CFG file exists for the board, manually set switches/jumpers based on available system resources (IRQ, port addresses) shown in the utility.
-- **Method 2 (Generic Config File):** Use a generic ISA adapter definition in the EISA Configuration Utility, then manually edit port address and IRQ resources and lock the board.
+![The utility reporting a board in the Enhanced Options Slot](../../../assets/images/compaq-wifimodem/15-ecu-board-detected.jpg)
+![CFG file list on the System Configuration diskette](../../../assets/images/compaq-wifimodem/17-ecu-cfg-list.jpg)
+![Enhanced Option Slot assigned to COM1](../../../assets/images/compaq-wifimodem/19-ecu-slot-com1.jpg)
 
-A modem configured at COM1 requires IRQ4 and port addresses 3F8-3FF. COM2 requires IRQ3 and port addresses 2F8-2FF.
+1. With a card fitted, the utility announces "A board has been detected in the Enhanced Options Slot" and tells you to add it.
+2. Step 2. Highlight "Enhanced (Empty)" and press INSERT. Choose `!CPQA010.CFG`, "Compaq Enhanced Option Slot Modem Board", from the System Configuration diskette. `!CPQA000.CFG`, "Compaq Enhanced Option Slot Serial Board", is right below it. I have not tried that one.
+3. Step 3. The utility assigns the slot the COM port the integrated serial interface is not using. On my machine "Serial (A)" is COM2, so the slot is COM1.
+4. Step 5. Save.
 
-Worth noting: the original Compaq modem has no jumpers or switches on it at all. So "set the jumpers on the modem" is generic manual text, and the card is not picking its own COM port.
+COM1 is IRQ4 and port addresses 3F8-3FF. COM2 is IRQ3 and 2F8-2FF.
+
+I got caught on this one. With the slot unconfigured, a UART test at the built-in port's address still passes, because the built-in port answers it. Read the modem status register at base + 6 to see who is really there. The built-in port with nothing plugged in reads `00`.
+
+The manual also describes setting jumpers on the option board, or using a generic ISA adapter definition and editing the resources by hand. The original Compaq modem has no jumpers or switches on it at all. So "set the jumpers on the modem" is generic manual text, and the card is not picking its own COM port.
 
 ## What the diagnostics say
 
