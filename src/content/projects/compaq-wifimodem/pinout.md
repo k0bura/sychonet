@@ -40,7 +40,7 @@ Pins are numbered odd and even across the two rows. 1 and 2 are side by side at 
 | 22 | Reserve 1 | Reserved | - | Not used |
 | 23 | Reserve 2 | WAKEUP- | Out | Wakes the system from standby. Leave open |
 | 24 | Slot-on | SLOT ON | In | Card low-power control |
-| 25 | SPKDRV | MSPKDRV | Out | Audio to system speaker |
+| 25 | SPKDRV | MSPKDRV | Out | Audio to system speaker. Works on the 486c |
 
 ### Pins 26-50
 
@@ -76,7 +76,7 @@ The scan of the 486c manual actually reads "SLOT-IR08", "SLOT-OMA-", "SLOT-ORO",
 
 ## Wiring diagram
 
-This is the circuit I built on the breadboard. The solid parts are Phase 0b and they work on the machine. The dashed parts are Phase 1, which is next.
+This is the circuit on the breadboard. The solid parts are Phase 0b. The dashed parts went on in Phase 1. All of it works on the machine.
 
 <svg viewBox="0 0 910 300" role="img" aria-label="The slot's bus signals go straight to the 16550. Its interrupt returns to slot pin 13 through a 74HCT125 gate. In Phase 1 the 16550's 5 volt outputs reach the ESP32 through a 74LVC245A powered at 3.3 volts, and the ESP32 drives the 16550 inputs directly." style="display:block;width:100%;max-width:910px;height:auto;margin:1rem 0;color:#c0c0c0;font-family:monospace">
 <defs><marker id="wd-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
@@ -170,7 +170,7 @@ At 5V the TL16C550C wants at least 3.5V for a high on XIN. Every other input on 
 
 ### Phase 0b stand-ins
 
-Until the ESP32 goes on, four wires hold the serial side still.
+Until the ESP32 went on, four wires held the serial side still. They are gone now.
 
 | 16550 pin | DIP | Goes to | Why |
 |-----------|-----|---------|-----|
@@ -183,7 +183,7 @@ With those in place the modem status register reads `B0`. Handy for proving it i
 
 ## ESP32 Wiring
 
-Phase 1. Designed, not built yet. The four stand-ins come off first.
+Phase 1. Built, and it works. The four stand-ins came off first.
 
 The ESP32 hangs off the UART's serial side. TTL levels, not inverted, idle high. Matches an ESP32 UART directly. No RS-232 transceiver anywhere.
 
@@ -197,14 +197,15 @@ Every signal going into the ESP32 passes through a 74LVC245A powered at 3.3V. It
 | BAUDOUT- | 15 | 74LVC245A pin 5 to 15 | GPIO35 (D35) | Pulse counter | In |
 | SIN | 10 | Direct | GPIO17 (TX2) | UART2 TX | Out |
 | CTS- | 36 | Direct | GPIO18 (D18) | UART2 RTS | Out |
-| DCD- | 38 | Direct | GPIO25 (D25) | GPIO | Out |
+| DCD- | 38 | Direct | GPIO27 (D27) | GPIO | Out |
 | RI- | 39 | Direct | GPIO26 (D26) | GPIO | Out |
 | OLED SDA | | Direct, 3.3V bus | GPIO21 (D21) | I2C | I/O |
 | OLED SCL | | Direct, 3.3V bus | GPIO22 (D22) | I2C | Out |
+| Speaker audio | | Capacitor, then slot pin 25 | GPIO25 (D25) | DAC | Out |
 
-DSR- stays tied low. 10 GPIOs total, 8 for the UART side and 2 for the status display. UART2 leaves UART0 and the USB console free for debugging. None of these are strapping pins. 34 and 35 are input only, which is fine since both are inputs.
+DSR- stays tied low. 11 GPIOs total, 8 for the UART side, 2 for the status display and 1 for speaker audio. UART2 leaves UART0 and the USB console free for debugging. None of these are strapping pins. 34 and 35 are input only, which is fine since both are inputs.
 
-The board is a 30-pin ESP-WROOM-32 dev board with a CP2102, DOIT DevKit V1 layout. The firmware is not written yet, so the GPIO choices can still move.
+The board is a 30-pin ESP-WROOM-32 dev board with a CP2102, DOIT DevKit V1 layout. DCD- started out on GPIO25 and moved to GPIO27. The ESP32 only has two DAC pins, 25 and 26, and the speaker needed one.
 
 The 74LVC245A itself:
 
@@ -220,6 +221,18 @@ The 74LVC245A itself:
 | 14-11 (B5-B8) | Open |
 
 BAUDOUT- is 16 times whatever baud rate DOS programmed. The ESP32 counts it and sets its own UART to match. Tops out at 115200 with the 1.8432 MHz clock. The same pin still feeds RCLK.
+
+### Speaker audio
+
+GPIO25 is the ESP32's DAC. It feeds slot pin 25, which is the system speaker's input.
+
+On the breadboard right now it goes through a 100nF capacitor in series and nothing else. The circuit for the card is a 1K resistor from GPIO25, 47nF from there to ground, then a 1uF film or ceramic capacitor in series to pin 25. The resistor and the small capacitor take the steps out of the DAC's output. The big capacitor blocks DC in both directions.
+
+Between sounds the firmware drives the pin low. Left floating, the wire picks up the serial lines and the speaker buzzes.
+
+### Status display
+
+Four wires from the OLED module. GND, 3.3V, SCL to GPIO22, SDA to GPIO21. No other parts. [More on the display](/projects/compaq-wifimodem/status-display/).
 
 ## Power
 

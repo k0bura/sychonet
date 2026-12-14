@@ -71,7 +71,7 @@ No 12V, no negative rails.
 - **Reserved** (Pin 22): Not used.
 - **WAKEUP-** (Pin 23, out): "Reserve 2" in the 486c manual. On the LTE Lite, low brings the system out of standby. Leaving it unconnected.
 - **SLOT ON** (Pin 24, in): System tells the card to power down or sleep.
-- **MSPKDRV** (Pin 25, out): Audio to the system speaker. 5V RMS max into 10K.
+- **MSPKDRV** (Pin 25, out): Audio to the system speaker. 5V RMS max into 10K. Confirmed on the 486c. A tone from the ESP32's DAC plays through the speaker.
 
 ## Pin numbering
 
